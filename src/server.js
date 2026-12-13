@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import chalk from "chalk";
 import mime from "mime";
 import config from "../config.js";
-// import { mountAnalytics } from "./analytics.js";
 import { ghGamesProxies, mountGhGames } from "./games.js";
 import { injectVersionInfo, resolveVersionInfo } from "./version.js";
 import { handleWispUpgrade } from "./workers/wisp.js";
@@ -174,8 +173,6 @@ async function startNodeServer() {
       res.set("Cache-Control", "no-store").json(await blockVerdict(host));
     });
 
-  // if (vendorMap?.analytics) mountAnalytics(app, vendorMap.analytics);
-
   if (!vendorMap) {
     try {
       const info = await resolveVersionInfo();
@@ -235,7 +232,8 @@ async function startNodeServer() {
     console.log(chalk.green(`🌍 Server is running on http://localhost:${PORT}`));
   });
 
-  server.listen({ port: PORT });
+  // Render reaches the process on IPv4. Bind every interface and honor PORT.
+  server.listen({ port: Number(PORT), host: "0.0.0.0" });
 }
 
 const WORKER_NO_MIME_EXTS = new Set([".unityweb"]);

@@ -2073,21 +2073,6 @@ function findStaleSelectorsInCss(css, maps) {
   return stale;
 }
 
-// const GTAG_LOADER = /[ \t]*<script async src="https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=((?:GT|G)-[A-Z0-9]+)"><\/script>\r?\n/;
-// const GTAG_BOOTSTRAP = /[ \t]*<script>\s*window\.dataLayer[\s\S]*?gtag\("config",[\s\S]*?<\/script>\r?\n/;
-// const GTAG_MARKER = /[ \t]*<!--\s*DO NOT REMOVE\s*-->\r?\n/g;
-//
-// // Keeps the measurement id out of the served HTML. It still travels in the proxied script
-// // body, so this hides the tag from source, not from the network.
-// function replaceAnalytics(html, loaderPath) {
-//   const loader = html.match(GTAG_LOADER);
-//   if (!loader) return { html, id: null };
-//   return {
-//     id: loader[1],
-//     html: html.replace(GTAG_LOADER, `  <script async src="${loaderPath}"></script>\n`).replace(GTAG_BOOTSTRAP, "").replace(GTAG_MARKER, ""),
-//   };
-// }
-
 async function obfuscateSelectors() {
   const cssFiles = await collectFiles(DIST_DIR, name => name.endsWith(".css"));
   const htmlFiles = await getHtmlFiles(DIST_DIR);

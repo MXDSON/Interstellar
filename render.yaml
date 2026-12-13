@@ -1,5 +1,13 @@
 services:
   - type: web
     name: edu
-    env: docker
+    runtime: node
     plan: free
+    buildCommand: npm install -g pnpm@10.33.0 && pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22.24.0"

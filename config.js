@@ -1,10 +1,12 @@
+const basicAuthUser = process.env.BASIC_AUTH_USER || "";
+const basicAuthPassword = process.env.BASIC_AUTH_PASSWORD || "";
+
 const config = {
   // Authentication
-  // Enable password protection and configure authorized users.
+  // Password protection stays off. Set BASIC_AUTH_USER and BASIC_AUTH_PASSWORD
+  // before turning challenge on. There is no built-in username or password.
   challenge: false,
-  users: {
-    interstellar: "password",
-  },
+  users: basicAuthUser && basicAuthPassword ? { [basicAuthUser]: basicAuthPassword } : {},
 
   // Blocked Domains
   // Block access to specified domains and their subdomains.
@@ -32,8 +34,8 @@ const config = {
     enabled: false,
     // Choose a built-in page. Per-cloak triggers override the shared trigger below.
     decoy: "/default/",
-    trigger: "james123", // Shared phrase. Enter it anywhere on the decoy page to unlock.
-    searchTrigger: "interstellar", // Search-box phrase, separate from the typed trigger.
+    trigger: process.env.MASQR_TRIGGER || null,
+    searchTrigger: process.env.MASQR_SEARCH_TRIGGER || null,
     cloaks: {
       default: { trigger: null }, // null inherits masqr.trigger; set a string to override it.
       nginx: { trigger: null },
@@ -56,10 +58,7 @@ const config = {
 
     // Domain-Specific Triggers
     // A site's trigger overrides its cloak trigger. searchTrigger keeps the search-box unlock separate.
-    sites: [
-      { name: "example1", tlds: ["org", "com", "net"], searchTrigger: "example1" },
-      { name: "interstellar", tlds: ["com", "net", "xyz"], searchTrigger: "interstellar2" },
-    ],
+    sites: [],
   },
 };
 
