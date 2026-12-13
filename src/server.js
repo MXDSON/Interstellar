@@ -235,7 +235,9 @@ async function startNodeServer() {
     console.log(chalk.green(`🌍 Server is running on http://localhost:${PORT}`));
   });
 
-  server.listen({ port: PORT });
+  // Grok Build reaches the process on IPv4; bind every interface and honor PORT.
+  const listenPort = Number(PORT);
+  server.listen({ port: listenPort, host: "0.0.0.0" });
 }
 
 const WORKER_NO_MIME_EXTS = new Set([".unityweb"]);
