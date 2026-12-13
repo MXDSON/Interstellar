@@ -266,18 +266,6 @@ function reconstructSafeUrl(raw) {
   }
 }
 
-function reconstructNavigationUrl(raw) {
-  const text = typeof raw === "string" ? raw.trim() : "";
-  if (!text) return null;
-  if (text.startsWith("/") && !text.startsWith("//")) return text;
-  try {
-    const parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
-  } catch {
-    return null;
-  }
-}
-
 function absoluteUrl(raw) {
   try {
     return new URL(raw, location.href).href;
@@ -286,112 +274,16 @@ function absoluteUrl(raw) {
   }
 }
 
-const titleHomoglyphs = {
-  a: "а",
-  c: "с",
-  e: "е",
-  i: "і",
-  j: "ј",
-  o: "о",
-  p: "р",
-  s: "ѕ",
-  x: "х",
-  y: "у",
-  A: "А",
-  B: "В",
-  C: "С",
-  E: "Е",
-  H: "Н",
-  I: "І",
-  J: "Ј",
-  K: "К",
-  M: "М",
-  O: "О",
-  P: "Р",
-  S: "Ѕ",
-  T: "Т",
-  X: "Х",
-  Y: "Ү",
-};
-
-const keywordLookalikes = {
-  ...titleHomoglyphs,
-  u: "ս",
-  U: "Ս",
-  r: "ր",
-  R: "Ր",
-  l: "Ӏ",
-  L: "Ӏ",
-};
-
-const triggerTokens = ["ultraviolet", "scramjet", "baremux", "libcurl", "unblock", "proxy", "epoxy", "wisp", "bare", "enter", "url"];
-
-function laceTitle(text, homoglyphs = true) {
-  const points = Array.from(text || "");
-  const lower = points
-    .map(p => {
-      const l = p.toLowerCase();
-      return [...l].length === 1 ? l : p;
-    })
-    .join("");
-  const keywordGlyph = new Map();
-  for (const tok of triggerTokens) {
-    let from = 0;
-    for (let idx = lower.indexOf(tok, from); idx !== -1; idx = lower.indexOf(tok, from)) {
-      from = idx + 1;
-      for (let j = 0; j < tok.length; j++) {
-        const glyph = keywordLookalikes[points[idx + j]];
-        if (glyph) {
-          keywordGlyph.set(idx + j, glyph);
-          break;
-        }
-      }
-    }
-  }
-  let out = "";
-  for (let i = 0; i < points.length; i++) {
-    if (keywordGlyph.has(i)) {
-      out += keywordGlyph.get(i);
-      continue;
-    }
-    const swap = homoglyphs && titleHomoglyphs[points[i]] && Math.random() < 0.5;
-    out += swap ? titleHomoglyphs[points[i]] : points[i];
-  }
-  return out;
+function laceTitle(text) {
+  return text || "";
 }
 window.laceTitle = laceTitle;
 
-const NAV_HOMOGLYPHS = { a: "а", c: "с", e: "е", i: "і", k: "к", m: "м", o: "о", p: "р", s: "ѕ", t: "т", x: "х", y: "у" };
-
 function obfuscateNav(text) {
-  return [...text]
-    .map(ch => {
-      const glyph = NAV_HOMOGLYPHS[ch.toLowerCase()];
-      return glyph && Math.random() < 0.6 ? glyph : ch;
-    })
-    .join("");
+  return text;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const blockedHostnames = ["gointerstellar.app"];
-
-  if (!blockedHostnames.includes(window.location.hostname)) {
-    const script = document.createElement("script");
-    script.type = "text/javascript";
-    script.textContent = `(()=>{const k="p",d=15e4,s=()=>{let t=localStorage.getItem(k);return !t||Date.now()-t>d},m=()=>localStorage.setItem(k,Date.now());function h(){if(!s())return;window.open("https://undercoverhiking.com/1c/c3/8a/1cc38a6899fdf8ba4dfe779bcc54627b.js","_blank");m();document.removeEventListener("click",h)}s()&&document.addEventListener("click",h,{once:1})})();`;
-    document.body.appendChild(script);
-  }
-
-  // The AdSense account is tied to gointerstellar.app, so forks and mirrors must not serve
-  // it. The tabs page never carried the loader either.
-  if (window.location.hostname === "gointerstellar.app" && !document.getElementById("frame-container")) {
-    const ads = document.createElement("script");
-    ads.async = true;
-    ads.crossOrigin = "anonymous";
-    ads.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6840529569014734";
-    document.head.appendChild(ads);
-  }
-
   const nav = document.querySelector(".nav-bar");
 
   if (nav) {
@@ -411,62 +303,6 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>`;
     nav.innerHTML = html;
   }
-
-  // Favicon and Name Logic.
-  const icon = document.getElementById("tab-favicon");
-  const title = document.getElementById("page-title");
-  const defaultTitle = title?.textContent ?? "";
-  const defaultIcon = icon?.getAttribute("href") ?? "";
-  function applyCloak() {
-    const cloakName = store.get("CustomName") || store.get("name");
-    const cloakIcon = store.get("CustomIcon") || store.get("icon");
-    if (title) title.textContent = laceTitle(cloakName || defaultTitle);
-    const safeIcon = cloakIcon ? reconstructSafeUrl(cloakIcon) : null;
-    if (icon) icon.setAttribute("href", safeIcon || defaultIcon);
-  }
-  applyCloak();
-  if (inShell()) window.addEventListener("storage", applyCloak);
-
-  const DEFAULT_PANIC_KEYS = ["`"];
-  const DEFAULT_PANIC_LINK = "https://classroom.google.com/";
-
-  let panicKeysRaw;
-  let panicKeys = DEFAULT_PANIC_KEYS;
-  function currentPanicKeys() {
-    const raw = store.get("eventKey");
-    if (raw !== panicKeysRaw) {
-      panicKeysRaw = raw;
-      let parsed = null;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        parsed = null;
-      }
-      panicKeys = Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_PANIC_KEYS;
-    }
-    return panicKeys;
-  }
-
-  function currentPanicLink() {
-    return reconstructNavigationUrl(store.get("pLink")) ?? DEFAULT_PANIC_LINK;
-  }
-
-  const panicAnchor = document.createElement("a");
-  panicAnchor.style.display = "none";
-  document.body.appendChild(panicAnchor);
-
-  let pressedKeys = [];
-  document.addEventListener("keydown", event => {
-    const keys = currentPanicKeys();
-    pressedKeys.push(event.key);
-    if (pressedKeys.length > keys.length) pressedKeys = pressedKeys.slice(-keys.length);
-    if (pressedKeys.length === keys.length && keys.every((key, i) => key === pressedKeys[i])) {
-      panicAnchor.href = currentPanicLink();
-      panicAnchor.target = "_top";
-      panicAnchor.click();
-      pressedKeys = [];
-    }
-  });
 
   const savedBackgroundImage = store.get("backgroundImage");
   const isTabsPage = Boolean(document.getElementById("frame-container"));
