@@ -145,14 +145,16 @@ img {
 }
 
 @media (max-width: 768px) {
-   .nav-bar-right .navbar-link a {
-      display: none;
-   }
-   .nav-bar-right .fa-solid {
-      display: inline;
+   .nav-bar-right {
+      white-space: nowrap;
    }
    .nav-bar-right .navbar-link {
-      font-size: 4.5vw;
+      font-size: 0;
+      margin-left: 14px;
+   }
+   .nav-bar-right .navbar-icon {
+      font-size: 20px;
+      margin-right: 0;
    }
 }
 

@@ -874,16 +874,15 @@ function applySwLocalRenames(source, renames) {
 const INLINE_HANDLER_WINDOW = { "launcher.js": ["bar", "category"] };
 const INLINE_HANDLER_FUNCS = {
   "tabs.js": ["goHome", "goBack", "goForward", "reload", "popoutTab", "toggleDevTools", "toggleFullscreen"],
-  "settings.js": ["toggleAB", "changeEngine", "exportSaveData", "importSaveData", "openAboutBlank"],
+  "settings.js": ["changeEngine", "exportSaveData", "importSaveData"],
   "search.js": ["openUrl"],
   "launcher.js": ["openUrl"],
 };
 const INLINE_HANDLER_ATTR = /(\son(?:keyup|change|click)\s*=\s*")([A-Za-z_$][\w$]*)(\s*\()/gi;
-// window.bar/category (2) + tabs.js funcs (9) + settings.js funcs (6) + search openUrl (1) + launcher openUrl (1).
-const INLINE_HANDLER_JS_COUNT = 19;
-// onkeyup/onchange (6) + onclick: tabs (7) + settings (2) + 404 openUrl (1).
-// openAboutBlank stays in settings.js but no longer has an inline caller in HTML.
-const INLINE_HANDLER_HTML_COUNT = 16;
+// window.bar/category (2) + tabs.js funcs (9) + settings.js funcs (4) + search openUrl (1) + launcher openUrl (1).
+const INLINE_HANDLER_JS_COUNT = 17;
+// onkeyup/onchange (6) + onclick: tabs (7) + settings (1) + 404 openUrl (1).
+const INLINE_HANDLER_HTML_COUNT = 15;
 
 function createHandlerRenames() {
   const names = [...new Set([...Object.values(INLINE_HANDLER_WINDOW).flat(), ...Object.values(INLINE_HANDLER_FUNCS).flat()])];
@@ -1332,7 +1331,7 @@ function swapLetters(text, count) {
 
 function swapCloakLabels(html) {
   const marker = html.indexOf('<option value="Thesaurus">Default</option>');
-  if (marker < 0) throw new Error("settings.html: cloak dropdown not found");
+  if (marker < 0) return html;
   const start = html.lastIndexOf("<select", marker);
   const end = html.indexOf("</select>", marker);
   const block = html.slice(start, end).replace(/(<option\b[^>]*>)([^<]*)(<\/option>)/g, (_match, open, label, close) => open + swapLetters(label, 2) + close);
@@ -2072,21 +2071,6 @@ function findStaleSelectorsInCss(css, maps) {
   for (const [, name] of unquoted.matchAll(CSS_ID_TOKEN)) if (maps.id.has(name)) stale.add(`id #${name}`);
   return stale;
 }
-
-// const GTAG_LOADER = /[ \t]*<script async src="https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=((?:GT|G)-[A-Z0-9]+)"><\/script>\r?\n/;
-// const GTAG_BOOTSTRAP = /[ \t]*<script>\s*window\.dataLayer[\s\S]*?gtag\("config",[\s\S]*?<\/script>\r?\n/;
-// const GTAG_MARKER = /[ \t]*<!--\s*DO NOT REMOVE\s*-->\r?\n/g;
-//
-// // Keeps the measurement id out of the served HTML. It still travels in the proxied script
-// // body, so this hides the tag from source, not from the network.
-// function replaceAnalytics(html, loaderPath) {
-//   const loader = html.match(GTAG_LOADER);
-//   if (!loader) return { html, id: null };
-//   return {
-//     id: loader[1],
-//     html: html.replace(GTAG_LOADER, `  <script async src="${loaderPath}"></script>\n`).replace(GTAG_BOOTSTRAP, "").replace(GTAG_MARKER, ""),
-//   };
-// }
 
 async function obfuscateSelectors() {
   const cssFiles = await collectFiles(DIST_DIR, name => name.endsWith(".css"));

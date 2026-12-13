@@ -193,7 +193,6 @@ function openUrl(value, proxyOverride) {
   navigate(value, "/tabs", proxyOverride);
 }
 
-// Open link in about:blank
 function blank(value, proxyOverride) {
   navigate(value, "", proxyOverride);
 }
