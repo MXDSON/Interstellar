@@ -2,6 +2,8 @@
 // Runs directly in the Worker's fetch handler: each WebSocket gets its own session
 // (its own stream map), so no Durable Object is needed.
 
+import { isBlockedProxyTarget } from "../proxy-guard.js";
+
 const WISP_BUFFER_SIZE = 128;
 
 const WISP_PACKET_CONNECT = 0x01;
@@ -79,7 +81,7 @@ function createWispSession(server, { connect, isBlockedHost }) {
     const port = view.getUint16(1, true);
     const hostname = new TextDecoder().decode(p.payload.slice(3));
 
-    if (port < 1 || port > 65535 || !hostname || hostname.length > 253 || isBlockedHost(hostname.toLowerCase())) {
+    if (port < 1 || port > 65535 || !hostname || hostname.length > 253 || isBlockedHost(hostname.toLowerCase()) || isBlockedProxyTarget(hostname)) {
       ws.send(wispClose(p.streamId, WISP_CLOSE_INVALID));
       return;
     }

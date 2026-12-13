@@ -1,3 +1,4 @@
+import dns from "node:dns/promises";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -6,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import chalk from "chalk";
 import mime from "mime";
 import config from "../config.js";
-// import { mountAnalytics } from "./analytics.js";
 import { ghGamesProxies, mountGhGames } from "./games.js";
+import { basicAuthDecision, clientAddress, isBlockedProxyTarget, MAX_STREAMS_PER_CONNECTION, proxyCredentials, releaseWispConnection, takeGameFetch, takeWispConnection } from "./proxy-guard.js";
 import { injectVersionInfo, resolveVersionInfo } from "./version.js";
 import { handleWispUpgrade } from "./workers/wisp.js";
 
@@ -110,8 +111,35 @@ async function startNodeServer() {
 
   wisp.options.allow_loopback_ips = false;
   wisp.options.allow_private_ips = false;
+  wisp.options.allow_udp_streams = false;
+  wisp.options.stream_limit_total = MAX_STREAMS_PER_CONNECTION;
+  wisp.options.dns_method = async hostname => {
+    if (isBlockedProxyTarget(hostname)) throw new Error(`refusing non-public target ${hostname}`);
+    const lookedUp = await dns.lookup(hostname, { all: true });
+    if (!lookedUp.length || lookedUp.some(record => isBlockedProxyTarget(record.address))) {
+      throw new Error(`refusing non-public target ${hostname}`);
+    }
+    return (lookedUp.find(record => record.family === 4) ?? lookedUp[0]).address;
+  };
 
-  wisp.options.hostname_blacklist = blockedSiteMatchers.length ? blockedSiteMatchers : null;
+  const privateTargetMatchers = [
+    /^localhost$/i,
+    /(^|\.)localhost$/i,
+    /^metadata\.google\.internal$/i,
+    /^metadata\.internal$/i,
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+    /^192\.168\.\d{1,3}\.\d{1,3}$/,
+    /^169\.254\.\d{1,3}\.\d{1,3}$/,
+    /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/,
+    /^0\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+    /^\[?::1\]?$/,
+    /^\[?::\]?$/,
+    /^\[?f[cd][0-9a-f]{0,2}:/i,
+    /^\[?fe[89ab][0-9a-f]:/i,
+    /ffff:(127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.)/i,
+  ];
+  wisp.options.hostname_blacklist = [...blockedSiteMatchers, ...privateTargetMatchers];
 
   const filteringState = await setupFiltering({ wisp, filtering: config.filtering });
   const blockVerdict = createBlockVerdict({ blocklist: blockedSiteMatchers, policy: filteringState.policy });
@@ -121,6 +149,30 @@ async function startNodeServer() {
   if (!NETLIFY && config.challenge !== false) {
     console.log(chalk.green("🔒 Password protection is enabled."));
     app.use(basicAuth({ users: config.users, challenge: true }));
+  }
+
+  // The proxy stays closed unless BASIC_AUTH_USER and BASIC_AUTH_PASSWORD are both set.
+  // When they are set, the whole site asks for them so the browser sends them on the Wisp socket too.
+  if (!NETLIFY && proxyCredentials()) {
+    console.log(chalk.green("🔒 Proxy login is required."));
+    app.use((req, res, next) => {
+      const decision = basicAuthDecision(req.headers.authorization);
+      if (decision.ok) return next();
+      res.set("WWW-Authenticate", 'Basic realm="bhgame", charset="UTF-8"');
+      res.status(decision.status).type("text/plain").send("Unauthorized");
+    });
+  } else if (!NETLIFY) {
+    console.log(chalk.yellow("Proxy is closed until BASIC_AUTH_USER and BASIC_AUTH_PASSWORD are set."));
+    app.use("/gh-games", (_req, res) => {
+      res.status(403).type("text/plain").send("Proxy is disabled until a login is configured.");
+    });
+  }
+
+  if (!NETLIFY) {
+    app.use("/gh-games", (req, res, next) => {
+      if (takeGameFetch(clientAddress(req))) return next();
+      res.status(429).type("text/plain").send("Too many proxy requests.");
+    });
   }
 
   let masqr = null;
@@ -224,10 +276,25 @@ async function startNodeServer() {
     app(req, res);
   });
 
+  function rejectUpgrade(socket, status, message) {
+    const reason = status === 401 ? "Unauthorized" : status === 429 ? "Too Many Requests" : "Forbidden";
+    const lines = [`HTTP/1.1 ${status} ${reason}`, "Connection: close", "Content-Type: text/plain; charset=utf-8", `Content-Length: ${Buffer.byteLength(message)}`];
+    if (status === 401) lines.push('WWW-Authenticate: Basic realm="bhgame", charset="UTF-8"');
+    socket.write(`${lines.join("\r\n")}\r\n\r\n${message}`);
+    socket.destroy();
+  }
+
   server.on("upgrade", (req, socket, head) => {
     if (NETLIFY) return socket.destroy();
     if (masqr && masqr.isGated(req) && !masqr.isAuthorized(req)) return socket.destroy();
-    if (new URL(req.url, "http://localhost").pathname !== WISP_PATH) return socket.destroy();
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    const isWisp = pathname === WISP_PATH || pathname === "/wisp" || pathname === "/wisp/";
+    if (!isWisp) return socket.destroy();
+    const decision = basicAuthDecision(req.headers.authorization);
+    if (!decision.ok) return rejectUpgrade(socket, decision.status, decision.status === 403 ? "Proxy is disabled until a login is configured." : "Unauthorized");
+    const ip = clientAddress(req);
+    if (!takeWispConnection(ip)) return rejectUpgrade(socket, 429, "Too many proxy connections.");
+    socket.on("close", () => releaseWispConnection(ip));
     wisp.routeRequest(req, socket, head);
   });
 
@@ -325,7 +392,11 @@ async function workersFetch(request, env) {
 
   if (pathname === "/.runtime" || pathname.startsWith("/.runtime/")) return plainText("Not found", 404);
 
-  if (pathname === WISP_PATH) return handleWispUpgrade(request, { connect, isBlockedHost });
+  if (pathname === WISP_PATH) {
+    const decision = basicAuthDecision(request.headers.get("Authorization"));
+    if (!decision.ok) return plainText(decision.status === 403 ? "Proxy is disabled until a login is configured." : "Unauthorized", decision.status);
+    return handleWispUpgrade(request, { connect, isBlockedHost });
+  }
 
   const denied = workerBasicAuthFailure(request);
   if (denied) return denied;
